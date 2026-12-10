@@ -1,0 +1,34 @@
+
+services:
+  api:
+    image: ghcr.io/budgetflix/budgetflix-api:${API_VERSION:-latest}
+    env_file:
+      - /opt/budgetflix/budgetflix.env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+    volumes:
+      - /srv/budgetflix/database:/budgetflix/database
+      - /srv/budgetflix/media:/budgetflix/media
+
+  worker:
+    image: ghcr.io/budgetflix/budgetflix-worker:${WORKER_VERSION:-latest}
+    volumes:
+      - /srv/budgetflix/media:/budgetflix/media
+
+  rabbitmq:
+    ports:
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq_prod_data:/var/lib/rabbitmq
+      - /opt/budgetflix/definitions.json:/etc/rabbitmq/definitions.json:ro
+
+  nginx:
+    ports:
+      - "80:80"
+    volumes:
+      - /srv/budgetflix/media:/media:ro
+      - ./../nginx/nginx.config:/etc/nginx/nginx.conf:ro
+
+volumes:
+  rabbitmq_prod_data:
+    name: budgetflix_rabbitmq_prod

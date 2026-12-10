@@ -1,0 +1,146 @@
+services:
+
+  init-media:
+    image: alpine:latest
+    volumes:
+      - budgetflix_media:/media
+    command: >
+      sh -c "
+        mkdir -p /media/inbox/new &&
+        mkdir -p /media/inbox/process &&
+        mkdir -p /media/inbox/done &&
+        mkdir -p /media/inbox/error &&
+        mkdir -p /media/library/movies &&
+        mkdir -p /media/library/series &&
+        touch /media/inbox/error/errorLog.txt
+        chown 1000:1000 /media/inbox/new
+      "
+    restart: "no"
+  
+
+  api:
+    build:
+      context: ../backend/api
+      dockerfile: Dockerfile
+    image: budgetflix-api:dev
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      TMDB_ACCESS_TOKEN: ${TMDB_ACCESS_TOKEN}
+    volumes:
+      - budgetflix_media:/budgetflix/media
+    depends_on:
+      init-media:
+        condition: service_completed_successfully
+  worker:
+    build:
+      context: ../backend/worker
+      dockerfile: Dockerfile
+    image: budgetflix-worker:dev
+    volumes:
+      - budgetflix_media:/budgetflix/media
+    depends_on:
+      init-media:
+        condition: service_completed_successfully
+
+  rabbitmq:
+    ports:
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - budgetflix_rabbitmq:/var/lib/rabbitmq
+
+  nginx:
+    ports:
+      - "80:80"
+    volumes:
+      - budgetflix_media:/media:ro
+      - ./nginx/nginx.config:/etc/nginx/nginx.conf:ro
+  console:
+    build:
+      context: ../clinet_part/media-uploader
+      dockerfile: Dockerfile.dev
+
+    working_dir: /app
+
+    volumes:
+      - ../clinet_part/media-uploader:/app
+      - console_node_modules:/app/node_modules
+      - console_cargo:/root/.cargo
+      - console_target:/app/src-tauri/target
+      - "C:/Users/koken/Desktop/BudgetFlix/test_videos:/host_upload"
+
+    env_file:
+      - .env.dev
+
+    environment:
+      DISPLAY: ":99"
+      TAURI_DEV_HOST: "0.0.0.0"
+
+    ports:
+      - "127.0.0.1:1420:1420"
+      - "127.0.0.1:1421:1421"
+      - "127.0.0.1:6080:6080"
+
+    restart: unless-stopped
+
+  sftp:
+    image: debian:bookworm-slim
+    container_name: budgetflix-sftp
+    restart: unless-stopped
+
+    environment:
+      SFTP_USERNAME: sftp_user
+      SFTP_PASSWORD: ${SFTP_PASSWORD}
+
+    volumes:
+      - budgetflix_media:/budgetflix/media
+
+    ports:
+      - "127.0.0.1:2222:22"
+
+    command: >
+      sh -c "
+        apt-get update &&
+        apt-get install -y --no-install-recommends openssh-server &&
+        mkdir -p /run/sshd &&
+        (id -u "$$SFTP_USERNAME" >/dev/null 2>&1 || useradd -m -s /bin/bash "$$SFTP_USERNAME") &&
+        echo "$$SFTP_USERNAME:$$SFTP_PASSWORD" | chpasswd &&
+        sed -i 's/#PasswordAuthentication yes/PasswordAuthentication yes/' /etc/ssh/sshd_config &&
+        sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin no/' /etc/ssh/sshd_config &&
+        exec /usr/sbin/sshd -D -e
+      "
+    depends_on:
+      init-media:
+        condition: service_completed_successfully
+
+  client:
+    container_name: budgetflix-client
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    working_dir: /app
+    volumes:
+      - ../frontend:/app
+      - client_node_modules:/app/node_modules
+      - client_web_node_modules:/app/apps/web/node_modules
+      - client_next:/app/apps/web/.next
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      NGINX_INTERNAL_URL: ${NGINX_INTERNAL_URL}
+      NODE_ENV: development
+
+  postgres:
+    ports:
+      - "127.0.0.1:5433:5432"
+
+volumes:
+  client_web_node_modules:
+  budgetflix_postgres_data:
+  client_node_modules:
+  client_next:
+  console_node_modules:
+  console_cargo:
+  console_target:
+  budgetflix_database:
+  budgetflix_media:
+  budgetflix_rabbitmq:

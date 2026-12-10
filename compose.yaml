@@ -1,0 +1,69 @@
+services:
+  api:
+    container_name: budgetflix-api
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-budgetflix}
+      DB_USERNAME: ${POSTGRES_USER:-budgetflix}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: admin
+      SPRING_RABBITMQ_PASSWORD: admin
+      QUEUES_UPLOAD: video.upload
+      QUEUES_UPLOAD_RETRY: video.upload.retry
+    depends_on:
+      rabbitmq:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+
+  worker:
+    container_name: budgetflix-worker
+    restart: unless-stopped
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: admin
+      RABBITMQ_PASSWORD: admin
+      NEW_DIR: /budgetflix/media/inbox/new
+      PROCESS_DIR: /budgetflix/media/inbox/process
+      DONE_DIR: /budgetflix/media/inbox/done
+      ERROR_DIR: /budgetflix/media/inbox/error
+      ERROR_LOG: /budgetflix/media/inbox/error/errorLog.txt
+      MOVIE_SOURCE: /budgetflix/media/library/movies
+      SERIES_SOURCE: /budgetflix/media/library/series
+      VIDEO_UPLOAD_QUEUE: video.upload
+      VIDEO_UPLOAD_RETRY_QUEUE: video.upload.retry
+    depends_on:
+      - rabbitmq
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: budgetflix-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: budgetflix-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-budgetflix}
+      POSTGRES_USER: ${POSTGRES_USER:-budgetflix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - budgetflix_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  nginx:
+    image: nginx:stable
+    container_name: budgetflix-nginx
+    restart: unless-stopped
+    depends_on:
+      - api
