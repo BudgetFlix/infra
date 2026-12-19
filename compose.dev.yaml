@@ -26,6 +26,7 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: dev
       TMDB_ACCESS_TOKEN: ${TMDB_ACCESS_TOKEN}
+      PROGRESS_WEBSOCKET_BASE_URL: ws://nginx/ws/progress
     volumes:
       - budgetflix_media:/budgetflix/media
     depends_on:
@@ -36,6 +37,8 @@ services:
       context: ../backend/worker
       dockerfile: Dockerfile
     image: budgetflix-worker:dev
+    environment:
+      - LOG_ENABLED=true
     volumes:
       - budgetflix_media:/budgetflix/media
     depends_on:

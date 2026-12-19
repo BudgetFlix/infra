@@ -1,3 +1,4 @@
 .env.dev
 .env
 .env*
+rabbit/definitions.json

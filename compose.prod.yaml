@@ -6,12 +6,15 @@ services:
       - /opt/budgetflix/budgetflix.env
     environment:
       SPRING_PROFILES_ACTIVE: prod
+      PROGRESS_WEBSOCKET_BASE_URL: ${PROGRESS_WEBSOCKET_BASE_URL:-ws://100.113.7.79/ws/progress}
     volumes:
       - /srv/budgetflix/database:/budgetflix/database
       - /srv/budgetflix/media:/budgetflix/media
 
   worker:
     image: ghcr.io/budgetflix/budgetflix-worker:${WORKER_VERSION:-latest}
+    environment:
+      - LOG_ENABLED=true=false
     volumes:
       - /srv/budgetflix/media:/budgetflix/media
 
@@ -20,7 +23,6 @@ services:
       - "127.0.0.1:15672:15672"
     volumes:
       - rabbitmq_prod_data:/var/lib/rabbitmq
-      - /opt/budgetflix/definitions.json:/etc/rabbitmq/definitions.json:ro
 
   nginx:
     ports:
